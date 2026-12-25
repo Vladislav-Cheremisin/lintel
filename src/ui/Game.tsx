@@ -1,18 +1,38 @@
 import { useEffect, useRef } from 'react';
-import { CONFIG, curvePoints, slabX, countSlabs, type GameState, type Slab } from '../game/logic';
+import { CONFIG, curvePoints, slabX, countSlabs, type GameState } from '../game/logic';
 import { useGameStore } from '../game/store';
 
-function SlabRect({ slab, index }: { slab: Slab; index: number }) {
-  const x = slabX(CONFIG, slab.side, index);
-  const w = CONFIG.slabWidth;
-  const h = CONFIG.slabThickness;
-  return <rect className="slab" x={x - w / 2} y={slab.y - h / 2} width={w} height={h} rx={4} />;
+function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown[]) {
+  return useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    drawBoard(ctx, useGameStore.getState().game);
+  }, deps);
 }
 
-function Board({ game }: { game: GameState }) {
-  const points = curvePoints(CONFIG, game)
-    .map((p) => `${p.x},${p.y}`)
-    .join(' ');
+function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
+  const W = CONFIG.width;
+  const H = CONFIG.height;
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0b1d33');
+  sky.addColorStop(1, '#123a5c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#3a4a60';
+  const pillarH = CONFIG.groundY - CONFIG.maxY + 40;
+  ctx.fillRect(CONFIG.pillarX - 8, CONFIG.maxY, 16, pillarH);
+  ctx.fillRect(CONFIG.pillarX + CONFIG.span - 8, CONFIG.maxY, 16, pillarH);
+
+  const sway = game.sway;
+  const points = curvePoints(CONFIG, game).map((p, i) => ({
+    x: p.x,
+    y: p.y - Math.sin((i / 5) * Math.PI) * sway * 4,
+  }));
   const left = game.slabs.filter((s) => s.side === 'left');
   const right = game.slabs.filter((s) => s.side === 'right');
   const edgeLeftX = slabX(CONFIG, 'left', left.length);
@@ -22,72 +42,80 @@ function Board({ game }: { game: GameState }) {
       ? slabX(CONFIG, 'left', countSlabs(game, 'left'))
       : slabX(CONFIG, 'right', countSlabs(game, 'right'));
 
-  return (
-    <svg
-      className="board"
-      viewBox={`0 0 ${CONFIG.width} ${CONFIG.height}`}
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label="Арка из плит"
-    >
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0b1d33" />
-          <stop offset="100%" stopColor="#123a5c" />
-        </linearGradient>
-        <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#3ddc97" />
-          <stop offset="50%" stopColor="#f0c05a" />
-          <stop offset="100%" stopColor="#ff6b6b" />
-        </linearGradient>
-      </defs>
-      <rect width={CONFIG.width} height={CONFIG.height} fill="url(#sky)" />
-      <g className="pillars">
-        <rect x={CONFIG.pillarX - 8} y={CONFIG.maxY} width={16} height={CONFIG.groundY - CONFIG.maxY + 40} rx={4} />
-        <rect
-          x={CONFIG.pillarX + CONFIG.span - 8}
-          y={CONFIG.maxY}
-          width={16}
-          height={CONFIG.groundY - CONFIG.maxY + 40}
-          rx={4}
-        />
-      </g>
-      <g className="guide">
-        <line x1={edgeLeftX} y1={game.goal} x2={edgeRightX} y2={game.goal} stroke="url(#curve)" />
-        <circle cx={edgeLeftX} cy={game.goal} r={4} />
-        <circle cx={edgeRightX} cy={game.goal} r={4} />
-      </g>
-      <polyline className="deck" points={points} />
-      {left.map((slab, i) => (
-        <SlabRect key={`l${i}`} slab={slab} index={i} />
-      ))}
-      {right.map((slab, i) => (
-        <SlabRect key={`r${i}`} slab={slab} index={i} />
-      ))}
-      {game.activeSide && (
-        <rect
-          className="slab active"
-          x={activeX - CONFIG.slabWidth / 2}
-          y={game.activeY - CONFIG.slabThickness / 2}
-          width={CONFIG.slabWidth}
-          height={CONFIG.slabThickness}
-          rx={4}
-        />
-      )}
-      <circle className="carry" cx={activeX} cy={game.activeSide ? game.activeY - 18 : -100} r={11} />
-    </svg>
-  );
+  ctx.strokeStyle = '#ffe08a';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(edgeLeftX, game.goal);
+  ctx.lineTo(edgeRightX, game.goal);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffe08a';
+  ctx.beginPath();
+  ctx.arc(edgeLeftX, game.goal, 4, 0, Math.PI * 2);
+  ctx.arc(edgeRightX, game.goal, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (points.length > 1) {
+    ctx.strokeStyle = 'rgba(159,208,255,0.55)';
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+  }
+
+  const drawSlab = (x: number, y: number, active: boolean) => {
+    const w = CONFIG.slabWidth;
+    const h = CONFIG.slabThickness;
+    ctx.fillStyle = active ? '#ffe08a' : '#f2b34a';
+    ctx.strokeStyle = '#8a5a12';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+  };
+  left.forEach((slab, i) => drawSlab(slabX(CONFIG, 'left', i), slab.y, false));
+  right.forEach((slab, i) => drawSlab(slabX(CONFIG, 'right', i), slab.y, false));
+  if (game.activeSide) drawSlab(activeX, game.activeY, true);
+
+  if (game.cargo) {
+    const sideSlabs = game.cargo.side === 'left' ? left : right;
+    const idx = Math.min(sideSlabs.length - 1, Math.floor(game.cargo.offset * sideSlabs.length));
+    const base = sideSlabs[Math.max(0, idx)];
+    const cx = slabX(CONFIG, game.cargo.side, Math.max(0, idx)) + sway * 3;
+    const cy = (base ? base.y : CONFIG.maxY) - 44;
+    ctx.fillStyle = '#d9e8ff';
+    ctx.strokeStyle = '#4a6fa5';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(217,232,255,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 11);
+    ctx.lineTo(cx - sway * 2, (base ? base.y : CONFIG.maxY) - CONFIG.slabThickness / 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 export default function Game() {
   const game = useGameStore((s) => s.game);
   const best = useGameStore((s) => s.best);
-  const start = useGameStore((s) => s.start);
   const press = useGameStore((s) => s.press);
   const release = useGameStore((s) => s.release);
+  const start = useGameStore((s) => s.start);
   const step = useGameStore((s) => s.step);
   const stageRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const raf = useRef<number | null>(null);
+  useCanvas(canvasRef, [game]);
   const last = useRef<number>(0);
 
   useEffect(() => {
@@ -148,7 +176,14 @@ export default function Game() {
         style={{ ['--wave' as string]: `${Math.round((game.waveY * 100)) / 100}` }}
         {...(game.phase === 'playing' ? holdProps : {})}
       >
-        <Board game={game} />
+        <canvas
+          ref={canvasRef}
+          className="board"
+          width={CONFIG.width}
+          height={CONFIG.height}
+          aria-label="Арка из плит"
+          role="img"
+        />
 
         {game.phase === 'menu' && (
           <div className="overlay" data-testid="menu">

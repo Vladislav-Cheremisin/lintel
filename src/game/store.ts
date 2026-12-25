@@ -8,6 +8,7 @@ import {
   startHold,
   releaseHold,
   computeScore,
+  stepSway,
 } from './logic';
 
 const BEST_KEY = 'lintel-best';
@@ -33,6 +34,7 @@ function writeBest(score: number): void {
 export interface GameStore {
   game: GameState;
   best: number;
+  swayVelocity: number;
   start: () => void;
   reset: () => void;
   press: () => void;
@@ -47,9 +49,10 @@ function fresh(phase: Phase): GameState {
 export const useGameStore = create<GameStore>((set, get) => ({
   game: fresh('menu'),
   best: readBest(),
+  swayVelocity: 0,
   start: () => {
     const game = fresh('playing');
-    set({ game });
+    set({ game, swayVelocity: 0 });
   },
   reset: () => set({ game: fresh('menu') }),
   press: () => {
@@ -71,6 +74,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   step: (dt) => {
     const { game } = get();
     if (game.phase !== 'playing') return;
-    set({ game: tick(CONFIG, game, dt) });
+    const { swayVelocity } = get();
+    const moved = tick(CONFIG, game, dt);
+    const sway = stepSway(moved, swayVelocity, dt, 0);
+    set({ game: { ...moved, sway: sway.sway }, swayVelocity: sway.velocity });
   },
 }));
