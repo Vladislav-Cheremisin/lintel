@@ -10,6 +10,11 @@ import {
   startHold,
   tick,
   waveLevel,
+  springAccel,
+  stepSway,
+  startLevel,
+  applyStartLevel,
+  type GameState,
 } from './logic';
 
 function settleAt(y: number) {
@@ -88,5 +93,41 @@ describe('logic', () => {
     const pts = curvePoints(CONFIG, g);
     expect(pts.some((p) => p.x === CONFIG.pillarX)).toBe(true);
     expect(maxSlope(CONFIG, g)).toBe(0);
+  });
+});
+
+describe('spring & cargo physics', () => {
+  it('spring force pulls sway back to rest', () => {
+    expect(springAccel(0, 0, 0)).toBe(0);
+    expect(springAccel(1, 0, 0)).toBeLessThan(0);
+    expect(springAccel(-1, 0, 0)).toBeGreaterThan(0);
+  });
+
+  it('cargo pulls arch to its side', () => {
+    const g = createGame(CONFIG);
+    const left = stepSway(g, 0, 0.016, 0, { side: 'left', offset: 0.5 });
+    expect(left.velocity).toBeLessThan(0);
+    const right = stepSway(g, 0, 0.016, 0, { side: 'right', offset: 0.5 });
+    expect(right.velocity).toBeGreaterThan(0);
+  });
+
+  it('damped sway settles to zero', () => {
+    let state: GameState = { ...createGame(CONFIG), sway: 1 };
+    let v = 0;
+    for (let i = 0; i < 600; i += 1) {
+      const res = stepSway(state, v, 1 / 60, 0);
+      state = { ...state, sway: res.sway };
+      v = res.velocity;
+    }
+    expect(Math.abs(state.sway)).toBeLessThan(0.05);
+  });
+
+  it('start level has slabs and a cargo load', () => {
+    const level = startLevel(CONFIG);
+    expect(level.slabs.length).toBeGreaterThan(0);
+    expect(level.cargo.side).toBe('left');
+    const g = applyStartLevel(CONFIG, createGame(CONFIG));
+    expect(g.slabs).toHaveLength(level.slabs.length);
+    expect(g.phase).toBe('playing');
   });
 });

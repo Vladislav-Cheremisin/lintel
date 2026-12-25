@@ -57,6 +57,12 @@ export interface GameState {
   activeY: number;
   goal: number;
   collapse: number;
+  sway: number;
+  cargo: Cargo | null;
+}
+export interface Cargo {
+  side: Side;
+  offset: number;
 }
 
 export function waveLevel(time: number, period: number): number {
@@ -83,6 +89,8 @@ export function createState(config: GameConfig, phase: Phase): GameState {
     activeY: config.maxY,
     goal: 0,
     collapse: 0,
+    sway: 0,
+    cargo: null,
   };
   state.goal = goalFor(config, 0);
   state.waveY = waveLevel(0, config.wavePeriod);
@@ -170,4 +178,61 @@ export function tick(config: GameConfig, state: GameState, dt: number): GameStat
 
 export function computeScore(state: GameState): number {
   return state.slabs.length * 10;
+}
+
+
+export const SPRING_K = 60;
+export const SPRING_DAMP = 6;
+export const CARGO_MASS = 1.5;
+
+export function springAccel(sway: number, velocity: number, force: number): number {
+  return -SPRING_K * sway - SPRING_DAMP * velocity + force;
+}
+
+export function stepSway(
+  state: GameState,
+  velocity: number,
+  dt: number,
+  wind: number,
+  cargo: Cargo | null = state.cargo,
+): { sway: number; velocity: number } {
+  const bias = cargo ? (cargo.side === 'left' ? -1 : 1) : 0;
+  const force = wind + bias * CARGO_MASS * 8 + state.slabs.length * 0.4;
+  const a = (s: number, v: number) => springAccel(s, v, force);
+  const k1s = velocity;
+  const k1v = a(state.sway, velocity);
+  const k2s = velocity + k1v * dt * 0.5;
+  const k2v = a(state.sway + k1s * dt * 0.5, velocity + k1v * dt * 0.5);
+  const k3s = velocity + k2v * dt * 0.5;
+  const k3v = a(state.sway + k2s * dt * 0.5, velocity + k2v * dt * 0.5);
+  const k4s = velocity + k3v * dt;
+  const k4v = a(state.sway + k3s * dt, velocity + k3v * dt);
+  const sway = state.sway + ((k1s + 2 * k2s + 2 * k3s + k4s) * dt) / 6;
+  const nextVelocity = velocity + ((k1v + 2 * k2v + 2 * k3v + k4v) * dt) / 6;
+  return { sway, velocity: nextVelocity };
+}
+
+export interface StartLevel {
+  slabs: Slab[];
+  cargo: Cargo;
+}
+
+export function startLevel(config: GameConfig): StartLevel {
+  const y = config.maxY - 8;
+  return {
+    slabs: [
+      { side: 'left', y: goalFor(config, 1) },
+      { side: 'left', y },
+      { side: 'right', y },
+      { side: 'right', y: goalFor(config, 1) },
+    ],
+    cargo: { side: 'left', offset: 0.5 },
+  };
+}
+
+export function applyStartLevel(config: GameConfig, state: GameState): GameState {
+  const level = startLevel(config);
+  const next: GameState = { ...state, slabs: level.slabs, cargo: level.cargo };
+  next.goal = goalFor(config, Math.max(countSlabs(next, 'left'), countSlabs(next, 'right')));
+  return next;
 }
