@@ -69,6 +69,18 @@ body {
 
 .stage.phase-playing {
   cursor: pointer;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.stage.phase-playing.holding .board {
+  transform: scale(0.995);
+  transform-origin: 50% 70%;
+}
+
+.board {
+  transition: transform 0.08s ease-out;
 }
 
 .board {

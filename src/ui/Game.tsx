@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { CONFIG, curvePoints, slabX, countSlabs, type GameState } from '../game/logic';
+import { useEffect, useRef, useState } from 'react';
+import { CONFIG, curvePoints, slabX, countSlabs, archTilt, type GameState } from '../game/logic';
 import { useGameStore } from '../game/store';
 
 function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown[]) {
@@ -29,10 +29,27 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
   ctx.fillRect(CONFIG.pillarX + CONFIG.span - 8, CONFIG.maxY, 16, pillarH);
 
   const sway = game.sway;
-  const points = curvePoints(CONFIG, game).map((p, i) => ({
-    x: p.x,
-    y: p.y - Math.sin((i / 5) * Math.PI) * sway * 4,
-  }));
+  const arch = curvePoints(CONFIG, game);
+  const tilt = archTilt(game, game.time);
+  const pivotX = CONFIG.pillarX + CONFIG.span / 2;
+  const pivotY = game.goal;
+  const cos = Math.cos(tilt);
+  const sin = Math.sin(tilt);
+  const tiltPoint = (p: { x: number; y: number }) => {
+    const dx = p.x - pivotX;
+    const dy = p.y - pivotY;
+    return {
+      x: pivotX + dx * cos - dy * sin,
+      y: pivotY + dx * sin + dy * cos,
+    };
+  };
+  const points = arch.map((p, i) => {
+    const bowed = {
+      x: p.x,
+      y: p.y - Math.sin((i / Math.max(1, arch.length - 1)) * Math.PI) * sway * 4,
+    };
+    return tiltPoint(bowed);
+  });
   const left = game.slabs.filter((s) => s.side === 'left');
   const right = game.slabs.filter((s) => s.side === 'right');
   const edgeLeftX = slabX(CONFIG, 'left', left.length);
@@ -77,16 +94,29 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     ctx.fill();
     ctx.stroke();
   };
-  left.forEach((slab, i) => drawSlab(slabX(CONFIG, 'left', i), slab.y, false));
-  right.forEach((slab, i) => drawSlab(slabX(CONFIG, 'right', i), slab.y, false));
-  if (game.activeSide) drawSlab(activeX, game.activeY, true);
+  left.forEach((slab, i) => {
+    const p = tiltPoint({ x: slabX(CONFIG, 'left', i), y: slab.y });
+    drawSlab(p.x, p.y, false);
+  });
+  right.forEach((slab, i) => {
+    const p = tiltPoint({ x: slabX(CONFIG, 'right', i), y: slab.y });
+    drawSlab(p.x, p.y, false);
+  });
+  if (game.activeSide) {
+    const p = tiltPoint({ x: activeX, y: game.activeY });
+    drawSlab(p.x, p.y, true);
+  }
 
   if (game.cargo) {
     const sideSlabs = game.cargo.side === 'left' ? left : right;
     const idx = Math.min(sideSlabs.length - 1, Math.floor(game.cargo.offset * sideSlabs.length));
     const base = sideSlabs[Math.max(0, idx)];
-    const cx = slabX(CONFIG, game.cargo.side, Math.max(0, idx)) + sway * 3;
-    const cy = (base ? base.y : CONFIG.maxY) - 44;
+    const anchor = tiltPoint({
+      x: slabX(CONFIG, game.cargo.side, Math.max(0, idx)) + sway * 3,
+      y: (base ? base.y : CONFIG.maxY) - 44,
+    });
+    const cx = anchor.x;
+    const cy = anchor.y;
     ctx.fillStyle = '#d9e8ff';
     ctx.strokeStyle = '#4a6fa5';
     ctx.lineWidth = 3;
@@ -94,11 +124,15 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     ctx.arc(cx, cy, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    const ropeEnd = tiltPoint({
+      x: slabX(CONFIG, game.cargo.side, Math.max(0, idx)) - sway * 2,
+      y: (base ? base.y : CONFIG.maxY) - CONFIG.slabThickness / 2,
+    });
     ctx.strokeStyle = 'rgba(217,232,255,0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(cx, cy + 11);
-    ctx.lineTo(cx - sway * 2, (base ? base.y : CONFIG.maxY) - CONFIG.slabThickness / 2);
+    ctx.lineTo(ropeEnd.x, ropeEnd.y);
     ctx.stroke();
   }
 
@@ -115,8 +149,17 @@ export default function Game() {
   const stageRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const raf = useRef<number | null>(null);
+  const [holding, setHolding] = useState(false);
   useCanvas(canvasRef, [game]);
   const last = useRef<number>(0);
+
+  useEffect(() => {
+    if (game.phase !== 'playing' && hold.current) {
+      if (hold.current.fallback !== null) window.clearTimeout(hold.current.fallback);
+      hold.current = null;
+      setHolding(false);
+    }
+  }, [game.phase]);
 
   useEffect(() => {
     if (game.phase !== 'playing') return;
@@ -133,18 +176,75 @@ export default function Game() {
     };
   }, [game.phase, step]);
 
+  const hold = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    touch: boolean;
+    fallback: number | null;
+  } | null>(null);
+
+  const endHold = () => {
+    const h = hold.current;
+    if (!h) return;
+    if (h.fallback !== null) window.clearTimeout(h.fallback);
+    hold.current = null;
+    setHolding(false);
+    release();
+  };
+
   const holdProps = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (hold.current) return;
       e.preventDefault();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // capture is unavailable for synthetic pointers
+      }
+      hold.current = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        touch: e.pointerType === 'touch',
+        fallback: null,
+      };
+      setHolding(true);
       press();
     },
-    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
-      e.preventDefault();
-      release();
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const h = hold.current;
+      if (!h || h.pointerId !== e.pointerId) return;
+      if (
+        Math.abs(e.clientX - h.x) > 18 ||
+        Math.abs(e.clientY - h.y) > 18
+      ) {
+        h.moved = true;
+      }
     },
-    onPointerCancel: () => release(),
-    onPointerLeave: () => release(),
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+      const h = hold.current;
+      if (h && h.pointerId !== e.pointerId) return;
+      if (h?.touch && h.moved) {
+        h.fallback = window.setTimeout(endHold, 60);
+        return;
+      }
+      e.preventDefault();
+      endHold();
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
+      const h = hold.current;
+      if (h && h.pointerId !== e.pointerId) return;
+      endHold();
+    },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLElement>) => {
+      const h = hold.current;
+      if (h && h.pointerId !== e.pointerId) return;
+      endHold();
+    },
+    onContextMenu: (e: React.MouseEvent<HTMLElement>) => e.preventDefault(),
   };
 
   const score = game.slabs.length * 10;
@@ -171,7 +271,7 @@ export default function Game() {
 
       <main
         ref={stageRef}
-        className={`stage phase-${game.phase}`}
+        className={`stage phase-${game.phase}${holding ? ' holding' : ''}`}
         data-testid="stage"
         style={{ ['--wave' as string]: `${Math.round((game.waveY * 100)) / 100}` }}
         {...(game.phase === 'playing' ? holdProps : {})}
