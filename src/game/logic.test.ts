@@ -14,6 +14,7 @@ import {
   stepSway,
   startLevel,
   applyStartLevel,
+  archTilt,
   type GameState,
 } from './logic';
 
@@ -86,6 +87,16 @@ describe('logic', () => {
     }
     expect(g.phase).toBe('won');
     expect(g.slabs).toHaveLength(CONFIG.slabsToWin);
+  });
+
+  it('arch tilt keeps a small bounded sway', () => {
+    const g = createGame(CONFIG);
+    const a = archTilt(g, 0.1);
+    const b = archTilt(g, 0.5);
+    expect(Math.abs(a)).toBeGreaterThan(0);
+    expect(a).not.toBeCloseTo(b);
+    const heavy: GameState = { ...g, sway: 100 };
+    expect(Math.abs(archTilt(heavy, 0.3))).toBeLessThanOrEqual(0.35);
   });
 
   it('curve exposes pillar anchor points', () => {

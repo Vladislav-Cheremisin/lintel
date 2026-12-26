@@ -212,6 +212,14 @@ export function stepSway(
   return { sway, velocity: nextVelocity };
 }
 
+export function archTilt(state: GameState, time: number, amplitude = 0.05): number {
+  const freq = 2.4;
+  const load = clamp(state.sway, -1.5, 1.5) * 0.09;
+  const env = 1 - clamp(state.slabs.length / 40, 0, 0.35);
+  const swing = Math.sin(time * freq) * amplitude * env;
+  return clamp(swing + load, -0.35, 0.35);
+}
+
 export interface StartLevel {
   slabs: Slab[];
   cargo: Cargo;
