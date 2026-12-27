@@ -9,6 +9,7 @@ import {
   releaseHold,
   computeScore,
   stepSway,
+  generateRunLevel,
 } from './logic';
 
 const BEST_KEY = 'lintel-best';
@@ -34,6 +35,9 @@ function writeBest(score: number): void {
 export interface GameStore {
   game: GameState;
   best: number;
+  level: number;
+  startLevel: (level?: number) => void;
+  nextLevel: () => void;
   swayVelocity: number;
   start: () => void;
   reset: () => void;
@@ -42,19 +46,33 @@ export interface GameStore {
   step: (dt: number) => void;
 }
 
-function fresh(phase: Phase): GameState {
-  return createState(CONFIG, phase);
+function fresh(phase: Phase, level = 1): GameState {
+  const base = createState(CONFIG, phase);
+  if (phase === 'menu') return base;
+  return generateRunLevel(CONFIG, base, level, level);
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
   game: fresh('menu'),
   best: readBest(),
+  level: 1,
   swayVelocity: 0,
   start: () => {
-    const game = fresh('playing');
+    const { level } = get();
+    const game = fresh('playing', level);
     set({ game, swayVelocity: 0 });
   },
-  reset: () => set({ game: fresh('menu') }),
+  startLevel: (level = 1) => {
+    const game = fresh('playing', level);
+    set({ game, level, swayVelocity: 0 });
+  },
+  nextLevel: () => {
+    const { level } = get();
+    const nextLevel = level + 1;
+    const game = fresh('playing', nextLevel);
+    set({ game, level: nextLevel, swayVelocity: 0 });
+  },
+  reset: () => set({ game: fresh('menu'), level: 1, swayVelocity: 0 }),
   press: () => {
     const { game } = get();
     set({ game: startHold(CONFIG, game) });

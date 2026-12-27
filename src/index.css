@@ -206,6 +206,21 @@ body {
   transform: translateY(1px);
 }
 
+.secondary {
+  min-width: 170px;
+  padding: 10px 20px;
+  border: 1px solid rgba(159, 208, 255, 0.45);
+  border-radius: 12px;
+  font-size: 0.9rem;
+  color: #cfe4ff;
+  background: transparent;
+  cursor: pointer;
+}
+
+.secondary:active {
+  transform: translateY(1px);
+}
+
 .hint {
   margin: 0;
   min-height: 1.2em;

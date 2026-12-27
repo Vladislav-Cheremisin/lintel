@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CONFIG, curvePoints, slabX, countSlabs, archTilt, type GameState } from '../game/logic';
+import { CONFIG, curvePoints, slabX, countSlabs, archTilt, type GameConfig, type GameState } from '../game/logic';
 import { useGameStore } from '../game/store';
 
 function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown[]) {
@@ -12,9 +12,14 @@ function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown
   }, deps);
 }
 
+function levelConfig(game: GameState): GameConfig {
+  return { ...CONFIG, span: game.span };
+}
+
 function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
-  const W = CONFIG.width;
-  const H = CONFIG.height;
+  const cfg = levelConfig(game);
+  const W = cfg.width;
+  const H = cfg.height;
   ctx.save();
   ctx.clearRect(0, 0, W, H);
   const sky = ctx.createLinearGradient(0, 0, 0, H);
@@ -24,14 +29,14 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = '#3a4a60';
-  const pillarH = CONFIG.groundY - CONFIG.maxY + 40;
-  ctx.fillRect(CONFIG.pillarX - 8, CONFIG.maxY, 16, pillarH);
-  ctx.fillRect(CONFIG.pillarX + CONFIG.span - 8, CONFIG.maxY, 16, pillarH);
+  const pillarH = cfg.groundY - cfg.maxY + 40;
+  ctx.fillRect(cfg.pillarX - 8, cfg.maxY, 16, pillarH);
+  ctx.fillRect(cfg.pillarX + cfg.span - 8, cfg.maxY, 16, pillarH);
 
   const sway = game.sway;
-  const arch = curvePoints(CONFIG, game);
+  const arch = curvePoints(cfg, game);
   const tilt = archTilt(game, game.time);
-  const pivotX = CONFIG.pillarX + CONFIG.span / 2;
+  const pivotX = cfg.pillarX + cfg.span / 2;
   const pivotY = game.goal;
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
@@ -52,12 +57,12 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
   });
   const left = game.slabs.filter((s) => s.side === 'left');
   const right = game.slabs.filter((s) => s.side === 'right');
-  const edgeLeftX = slabX(CONFIG, 'left', left.length);
-  const edgeRightX = slabX(CONFIG, 'right', right.length);
+  const edgeLeftX = slabX(cfg, 'left', left.length);
+  const edgeRightX = slabX(cfg, 'right', right.length);
   const activeX =
     game.activeSide === 'left'
-      ? slabX(CONFIG, 'left', countSlabs(game, 'left'))
-      : slabX(CONFIG, 'right', countSlabs(game, 'right'));
+      ? slabX(cfg, 'left', countSlabs(game, 'left'))
+      : slabX(cfg, 'right', countSlabs(game, 'right'));
 
   ctx.strokeStyle = '#ffe08a';
   ctx.lineWidth = 3;
@@ -84,8 +89,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
   }
 
   const drawSlab = (x: number, y: number, active: boolean) => {
-    const w = CONFIG.slabWidth;
-    const h = CONFIG.slabThickness;
+    const w = cfg.slabWidth;
+    const h = cfg.slabThickness;
     ctx.fillStyle = active ? '#ffe08a' : '#f2b34a';
     ctx.strokeStyle = '#8a5a12';
     ctx.lineWidth = 2;
@@ -95,11 +100,11 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     ctx.stroke();
   };
   left.forEach((slab, i) => {
-    const p = tiltPoint({ x: slabX(CONFIG, 'left', i), y: slab.y });
+    const p = tiltPoint({ x: slabX(cfg, 'left', i), y: slab.y });
     drawSlab(p.x, p.y, false);
   });
   right.forEach((slab, i) => {
-    const p = tiltPoint({ x: slabX(CONFIG, 'right', i), y: slab.y });
+    const p = tiltPoint({ x: slabX(cfg, 'right', i), y: slab.y });
     drawSlab(p.x, p.y, false);
   });
   if (game.activeSide) {
@@ -112,8 +117,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     const idx = Math.min(sideSlabs.length - 1, Math.floor(game.cargo.offset * sideSlabs.length));
     const base = sideSlabs[Math.max(0, idx)];
     const anchor = tiltPoint({
-      x: slabX(CONFIG, game.cargo.side, Math.max(0, idx)) + sway * 3,
-      y: (base ? base.y : CONFIG.maxY) - 44,
+      x: slabX(cfg, game.cargo.side, Math.max(0, idx)) + sway * 3,
+      y: (base ? base.y : cfg.maxY) - 44,
     });
     const cx = anchor.x;
     const cy = anchor.y;
@@ -125,8 +130,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     ctx.fill();
     ctx.stroke();
     const ropeEnd = tiltPoint({
-      x: slabX(CONFIG, game.cargo.side, Math.max(0, idx)) - sway * 2,
-      y: (base ? base.y : CONFIG.maxY) - CONFIG.slabThickness / 2,
+      x: slabX(cfg, game.cargo.side, Math.max(0, idx)) - sway * 2,
+      y: (base ? base.y : cfg.maxY) - cfg.slabThickness / 2,
     });
     ctx.strokeStyle = 'rgba(217,232,255,0.6)';
     ctx.lineWidth = 1.5;
@@ -145,6 +150,7 @@ export default function Game() {
   const press = useGameStore((s) => s.press);
   const release = useGameStore((s) => s.release);
   const start = useGameStore((s) => s.start);
+  const nextLevel = useGameStore((s) => s.nextLevel);
   const step = useGameStore((s) => s.step);
   const stageRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -254,6 +260,10 @@ export default function Game() {
     <div className="game-shell">
       <header className="hud">
         <div>
+          <span className="label">Уровень</span>
+          <strong>{game.level}</strong>
+        </div>
+        <div>
           <span className="label">Очки</span>
           <strong>{score}</strong>
         </div>
@@ -317,9 +327,12 @@ export default function Game() {
         {game.phase === 'won' && (
           <div className="overlay won" data-testid="won">
             <h2>Пролёт перекрыт!</h2>
-            <p>Арка выдержала волну.</p>
+            <p>Арка выдержала волну. Следующий пролёт длиннее, а груз — тяжелее.</p>
             <p className="result">Очки: {score}</p>
-            <button type="button" className="primary" onClick={start}>
+            <button type="button" className="primary" onClick={nextLevel}>
+              Дальше
+            </button>
+            <button type="button" className="secondary" onClick={start}>
               Ещё раз
             </button>
           </div>

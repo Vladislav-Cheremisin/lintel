@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import App from './App';
 import { useGameStore } from './game/store';
@@ -67,6 +67,23 @@ describe('App', () => {
     expect(useGameStore.getState().game.activeSide).not.toBeNull();
     fireEvent.pointerUp(stage, { pointerId: 4 });
     expect(useGameStore.getState().game.activeSide).toBeNull();
+  });
+
+  it('starts with generated level and can advance after win', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Играть/ }));
+    const g = useGameStore.getState().game;
+    expect(g.level).toBe(1);
+    expect(g.cargo).not.toBeNull();
+    expect(useGameStore.getState().level).toBe(1);
+    act(() => {
+      useGameStore.setState({ game: { ...g, phase: 'won' } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Дальше/ }));
+    const next = useGameStore.getState().game;
+    expect(next.level).toBe(2);
+    expect(next.phase).toBe('playing');
+    expect(next.span).toBeGreaterThan(g.span);
   });
 
   it('shows lose screen and restart works', () => {
