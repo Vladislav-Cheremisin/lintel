@@ -26,6 +26,9 @@ export interface GameConfig {
   maxSlope: number;
   slabsToWin: number;
   wavePeriod: number;
+  baseSpan: number;
+  maxSpan: number;
+  spanGrowth: number;
 }
 
 export const CONFIG: GameConfig = {
@@ -35,7 +38,7 @@ export const CONFIG: GameConfig = {
   slabWidth: 44,
   slabThickness: 14,
   pillarX: 50,
-  span: 260,
+  span: 180,
   springCount: 12,
   minY: 360,
   maxY: 470,
@@ -44,12 +47,17 @@ export const CONFIG: GameConfig = {
   maxSlope: 0.85,
   slabsToWin: 12,
   wavePeriod: 2.8,
+  baseSpan: 180,
+  maxSpan: 320,
+  spanGrowth: 18,
 };
 
 export type Phase = 'menu' | 'playing' | 'lost' | 'won';
 
 export interface GameState {
   phase: Phase;
+  level: number;
+  span: number;
   time: number;
   waveY: number;
   slabs: Slab[];
@@ -82,6 +90,8 @@ export function goalFor(config: GameConfig, index: number): number {
 export function createState(config: GameConfig, phase: Phase): GameState {
   const state: GameState = {
     phase,
+    level: 1,
+    span: config.span,
     time: 0,
     waveY: 0,
     slabs: [],
@@ -223,10 +233,36 @@ export function archTilt(state: GameState, time: number, amplitude = 0.05): numb
 export interface StartLevel {
   slabs: Slab[];
   cargo: Cargo;
+  span: number;
+  level: number;
 }
 
-export function startLevel(config: GameConfig): StartLevel {
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function levelSpan(config: GameConfig, level: number): number {
+  const span = config.baseSpan + config.spanGrowth * (Math.max(1, level) - 1);
+  return clamp(span, config.baseSpan, config.maxSpan);
+}
+
+export function levelSeed(level: number, seed = 1): number {
+  return (Math.max(1, level) * 2654435761 + seed * 40503) >>> 0;
+}
+
+export function generateLevel(config: GameConfig, level: number, seed = 1): StartLevel {
+  const span = levelSpan(config, level);
+  const rng = mulberry32(levelSeed(level, seed));
   const y = config.maxY - 8;
+  const side: Side = rng() < 0.5 ? 'left' : 'right';
+  const offset = 0.2 + rng() * 0.8;
   return {
     slabs: [
       { side: 'left', y: goalFor(config, 1) },
@@ -234,13 +270,37 @@ export function startLevel(config: GameConfig): StartLevel {
       { side: 'right', y },
       { side: 'right', y: goalFor(config, 1) },
     ],
-    cargo: { side: 'left', offset: 0.5 },
+    cargo: { side, offset },
+    span,
+    level,
   };
 }
 
-export function applyStartLevel(config: GameConfig, state: GameState): GameState {
-  const level = startLevel(config);
-  const next: GameState = { ...state, slabs: level.slabs, cargo: level.cargo };
+export function startLevel(config: GameConfig, level = 1, seed = 1): StartLevel {
+  return generateLevel(config, level, seed);
+}
+
+export function applyStartLevel(config: GameConfig, state: GameState, level = state.level, seed = 1): GameState {
+  const lvl = generateLevel(config, level, seed);
+  const next: GameState = {
+    ...state,
+    level: lvl.level,
+    slabs: lvl.slabs,
+    cargo: lvl.cargo,
+    span: lvl.span,
+  };
   next.goal = goalFor(config, Math.max(countSlabs(next, 'left'), countSlabs(next, 'right')));
   return next;
+}
+
+export function generateRunLevel(config: GameConfig, state: GameState, level: number, seed = 1): GameState {
+  const lvl = generateLevel(config, level, seed);
+  return {
+    ...state,
+    level: lvl.level,
+    slabs: [],
+    cargo: lvl.cargo,
+    span: lvl.span,
+    goal: goalFor(config, 0),
+  };
 }

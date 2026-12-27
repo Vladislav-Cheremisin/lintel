@@ -14,7 +14,11 @@ import {
   stepSway,
   startLevel,
   applyStartLevel,
+  generateRunLevel,
   archTilt,
+  generateLevel,
+  levelSpan,
+  levelSeed,
   type GameState,
 } from './logic';
 
@@ -140,5 +144,48 @@ describe('spring & cargo physics', () => {
     const g = applyStartLevel(CONFIG, createGame(CONFIG));
     expect(g.slabs).toHaveLength(level.slabs.length);
     expect(g.phase).toBe('playing');
+  });
+});
+
+describe('procedural levels', () => {
+  it('grows span with level and clamps at max', () => {
+    expect(levelSpan(CONFIG, 1)).toBe(CONFIG.baseSpan);
+    expect(levelSpan(CONFIG, 2)).toBeGreaterThan(levelSpan(CONFIG, 1));
+    expect(levelSpan(CONFIG, 100)).toBe(CONFIG.maxSpan);
+  });
+
+  it('is deterministic for same level and seed', () => {
+    const a = generateLevel(CONFIG, 3, 7);
+    const b = generateLevel(CONFIG, 3, 7);
+    expect(a).toEqual(b);
+    expect(a.level).toBe(3);
+    expect(a.span).toBe(levelSpan(CONFIG, 3));
+    expect(a.cargo.offset).toBeGreaterThanOrEqual(0.2);
+    expect(a.cargo.offset).toBeLessThanOrEqual(1);
+  });
+
+  it('varies cargo and seed between levels', () => {
+    const sides = new Set(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((lvl) => generateLevel(CONFIG, lvl, 1).cargo.side),
+    );
+    expect(sides.size).toBeGreaterThan(1);
+    expect(levelSeed(2, 1)).not.toBe(levelSeed(1, 1));
+  });
+
+  it('applyStartLevel applies span and level', () => {
+    const g = applyStartLevel(CONFIG, createGame(CONFIG), 4, 2);
+    expect(g.level).toBe(4);
+    expect(g.span).toBe(levelSpan(CONFIG, 4));
+    expect(g.cargo).not.toBeNull();
+    const arch = curvePoints({ ...CONFIG, span: g.span }, g);
+    expect(arch.some((p) => p.x === CONFIG.pillarX + g.span)).toBe(true);
+  });
+
+  it('generateRunLevel starts a fresh run with level settings', () => {
+    const g = generateRunLevel(CONFIG, createGame(CONFIG), 5, 3);
+    expect(g.level).toBe(5);
+    expect(g.slabs).toHaveLength(0);
+    expect(g.span).toBe(levelSpan(CONFIG, 5));
+    expect(g.cargo).not.toBeNull();
   });
 });
