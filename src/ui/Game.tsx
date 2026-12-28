@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { CONFIG, curvePoints, slabX, countSlabs, archTilt, type GameConfig, type GameState } from '../game/logic';
+import {
+  CONFIG,
+  curvePoints,
+  slabX,
+  countSlabs,
+  archTilt,
+  computeScore,
+  type GameConfig,
+  type GameState,
+} from '../game/logic';
 import { useGameStore } from '../game/store';
 
 function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown[]) {
@@ -254,6 +263,9 @@ export default function Game() {
   };
 
   const score = game.slabs.length * 10;
+  const storedScore = useGameStore((s) => s.score);
+  const result = storedScore > 0 ? storedScore : computeScore(game);
+  const newRecord = useGameStore((s) => s.newRecord);
   const waveTop = 300 + game.waveY * 320;
 
   return (
@@ -265,7 +277,7 @@ export default function Game() {
         </div>
         <div>
           <span className="label">Очки</span>
-          <strong>{score}</strong>
+          <strong data-testid="hud-score">{score}</strong>
         </div>
         <div>
           <span className="label">Рекорд</span>
@@ -317,7 +329,9 @@ export default function Game() {
           <div className="overlay lost" data-testid="lost">
             <h2>Обрушение!</h2>
             <p>Излом арки оказался слишком крутым — волна смыла конструкцию.</p>
-            <p className="result">Очки: {score}</p>
+            <p className="result">Очки: {result}</p>
+            {newRecord && <p className="record">Новый рекорд!</p>}
+            <p className="best">Рекорд: {best}</p>
             <button type="button" className="primary" onClick={start}>
               Заново
             </button>
@@ -328,7 +342,9 @@ export default function Game() {
           <div className="overlay won" data-testid="won">
             <h2>Пролёт перекрыт!</h2>
             <p>Арка выдержала волну. Следующий пролёт длиннее, а груз — тяжелее.</p>
-            <p className="result">Очки: {score}</p>
+            <p className="result">Очки: {result}</p>
+            {newRecord && <p className="record">Новый рекорд!</p>}
+            <p className="best">Рекорд: {best}</p>
             <button type="button" className="primary" onClick={nextLevel}>
               Дальше
             </button>

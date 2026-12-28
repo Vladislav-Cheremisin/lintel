@@ -181,6 +181,17 @@ body {
   color: #ffe08a;
 }
 
+.overlay .record {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #7ff0b0;
+}
+
+.overlay .best {
+  font-size: 0.8rem;
+  color: #8fb3d9;
+}
+
 .overlay.lost h2 {
   color: #ff8b8b;
 }
