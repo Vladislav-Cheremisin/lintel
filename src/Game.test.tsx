@@ -6,7 +6,7 @@ import { createState, CONFIG } from './game/logic';
 
 describe('App', () => {
   beforeEach(() => {
-    useGameStore.setState({ game: createState(CONFIG, 'menu'), best: 0 });
+    useGameStore.setState({ game: createState(CONFIG, 'menu'), best: 0, score: 0, newRecord: false });
   });
 
   it('shows menu with rules and starts game', () => {
@@ -87,11 +87,43 @@ describe('App', () => {
   });
 
   it('shows lose screen and restart works', () => {
-    useGameStore.setState({ game: createState(CONFIG, 'lost') });
+    useGameStore.setState({ game: createState(CONFIG, 'lost'), score: 0, newRecord: false });
     render(<App />);
     expect(screen.getByTestId('lost')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Заново/ }));
     expect(useGameStore.getState().game.phase).toBe('playing');
     expect(useGameStore.getState().game.slabs).toHaveLength(0);
+  });
+
+  it('accounts score on collapse and shows result on lose screen', () => {
+    localStorage.clear();
+    useGameStore.setState({ best: 0, newRecord: false });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Играть/ }));
+    useGameStore.getState().press();
+    const g = useGameStore.getState().game;
+    useGameStore.setState({ game: { ...g, activeY: CONFIG.maxY - 50 } });
+    act(() => {
+      useGameStore.getState().release();
+    });
+    const state = useGameStore.getState();
+    expect(state.game.phase).toBe('lost');
+    expect(state.score).toBeGreaterThan(0);
+    expect(state.newRecord).toBe(true);
+    expect(state.best).toBe(state.score);
+    expect(localStorage.getItem('lintel-best')).toBe(String(state.score));
+    expect(screen.getByText(`Очки: ${state.score}`)).toBeTruthy();
+    expect(screen.getByText(/Новый рекорд/)).toBeTruthy();
+    expect(screen.getByText(`Рекорд: ${state.score}`)).toBeTruthy();
+  });
+
+  it('shows score and best on win screen', () => {
+    const g = { ...createState(CONFIG, 'won'), slabs: [{ side: 'left' as const, y: 400 }] };
+    useGameStore.setState({ game: g, score: 25, newRecord: true, best: 25 });
+    render(<App />);
+    expect(screen.getByTestId('won')).toBeTruthy();
+    expect(screen.getByText('Очки: 25')).toBeTruthy();
+    expect(screen.getByText(/Новый рекорд/)).toBeTruthy();
+    expect(screen.getByText(/Рекорд: 25/)).toBeTruthy();
   });
 });

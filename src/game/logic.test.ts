@@ -19,6 +19,7 @@ import {
   generateLevel,
   levelSpan,
   levelSeed,
+  computeScore,
   type GameState,
 } from './logic';
 
@@ -187,5 +188,34 @@ describe('procedural levels', () => {
     expect(g.slabs).toHaveLength(0);
     expect(g.span).toBe(levelSpan(CONFIG, 5));
     expect(g.cargo).not.toBeNull();
+  });
+});
+
+describe('score', () => {
+  it('awards 10 per slab when still playing', () => {
+    const g = settleAt(goalFor(CONFIG, 0));
+    expect(g.phase).toBe('playing');
+    expect(computeScore(g)).toBe(10);
+  });
+
+  it('adds bonus on win, larger on higher levels', () => {
+    let g = createGame(CONFIG);
+    for (let i = 0; i < CONFIG.slabsToWin; i += 1) {
+      g = startHold(CONFIG, g);
+      const side = g.activeSide!;
+      const sameSide = g.slabs.filter((s) => s.side === side).length;
+      g = releaseHold(CONFIG, { ...g, activeY: goalFor(CONFIG, sameSide) });
+    }
+    expect(g.phase).toBe('won');
+    const base = computeScore(g);
+    expect(base).toBe(CONFIG.slabsToWin * 10 + CONFIG.slabsToWin * 5);
+    const higher = computeScore({ ...g, level: 3 });
+    expect(higher).toBe(base + 40);
+  });
+
+  it('loses gives no win bonus', () => {
+    const g = settleAt(CONFIG.maxY - 50);
+    expect(g.phase).toBe('lost');
+    expect(computeScore(g)).toBe(10);
   });
 });
