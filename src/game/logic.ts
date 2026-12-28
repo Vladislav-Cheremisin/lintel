@@ -186,8 +186,11 @@ export function tick(config: GameConfig, state: GameState, dt: number): GameStat
   return { ...state, time, waveY, activeY: y };
 }
 
-export function computeScore(state: GameState): number {
-  return state.slabs.length * 10;
+export function computeScore(state: GameState, config: GameConfig = CONFIG): number {
+  const slabs = state.slabs.length;
+  const winBonus = state.phase === 'won' ? config.slabsToWin * 5 : 0;
+  const levelBonus = state.phase === 'won' ? Math.max(0, state.level - 1) * 20 : 0;
+  return slabs * 10 + winBonus + levelBonus;
 }
 
 
