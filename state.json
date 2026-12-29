@@ -1,5 +1,5 @@
 {
-  "cycleDay": 5,
+  "cycleDay": 6,
   "cycleDaysTotal": 7,
   "cycleComplete": false,
   "repo": "lintel",
@@ -15,13 +15,13 @@
     "День 7: бонусный режим «шторм» с ветром и серыми плитами, финальная полировка адаптива."
   ],
   "createdAt": "2026-12-24",
-  "lastRunDate": "2026-12-28",
+  "lastRunDate": "2026-12-29",
   "attempts": {
-    "date": "2026-12-28",
+    "date": "2026-12-29",
     "count": 1
   },
-  "reportSent": true,
-  "pendingReport": "",
+  "reportSent": false,
+  "pendingReport": "День 6: визуальные эффекты (пузыри, волны, трещины) и звуки WebAudio без файлов",
   "history": [
     {
       "date": "2026-12-24",
@@ -52,6 +52,12 @@
       "cycleDay": 5,
       "status": "ok",
       "commits": 5
+    },
+    {
+      "date": "2026-12-29",
+      "cycleDay": 6,
+      "status": "ok",
+      "commits": 3
     }
   ]
 }
