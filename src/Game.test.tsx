@@ -126,4 +126,18 @@ describe('App', () => {
     expect(screen.getByText(/Новый рекорд/)).toBeTruthy();
     expect(screen.getByText(/Рекорд: 25/)).toBeTruthy();
   });
+
+  it('toggles sound from hud and spawns effects on release', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Играть/ }));
+    const toggle = screen.getByTestId('sound-toggle');
+    const before = useGameStore.getState().soundOn;
+    fireEvent.click(toggle);
+    expect(useGameStore.getState().soundOn).toBe(!before);
+    const stage = screen.getByTestId('stage');
+    fireEvent.pointerDown(stage, { pointerId: 7 });
+    expect(useGameStore.getState().effects.ripples.length).toBeGreaterThan(0);
+    fireEvent.pointerUp(stage, { pointerId: 7 });
+    expect(useGameStore.getState().effects.bubbles.length).toBeGreaterThan(0);
+  });
 });

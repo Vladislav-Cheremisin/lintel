@@ -10,6 +10,12 @@ import {
   type GameState,
 } from '../game/logic';
 import { useGameStore } from '../game/store';
+import {
+  bubbleAlpha,
+  crackAlpha,
+  rippleProgress,
+  type Effects,
+} from '../game/effects';
 
 function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown[]) {
   return useEffect(() => {
@@ -17,7 +23,8 @@ function useCanvas(ref: React.RefObject<HTMLCanvasElement | null>, deps: unknown
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawBoard(ctx, useGameStore.getState().game);
+    const s = useGameStore.getState();
+    drawBoard(ctx, s.game, s.effects);
   }, deps);
 }
 
@@ -25,7 +32,7 @@ function levelConfig(game: GameState): GameConfig {
   return { ...CONFIG, span: game.span };
 }
 
-function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
+function drawBoard(ctx: CanvasRenderingContext2D, game: GameState, fx: Effects) {
   const cfg = levelConfig(game);
   const W = cfg.width;
   const H = cfg.height;
@@ -150,7 +157,64 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState) {
     ctx.stroke();
   }
 
+  drawEffects(ctx, cfg, fx);
+
   ctx.restore();
+}
+
+function drawEffects(ctx: CanvasRenderingContext2D, _cfg: GameConfig, fx: Effects) {
+  for (const c of fx.crests) {
+    const p = rippleProgress(c);
+    ctx.strokeStyle = `rgba(127,215,245,${0.55 * (1 - p)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const r of fx.ripples) {
+    const p = rippleProgress(r);
+    ctx.strokeStyle = `rgba(255,224,138,${0.5 * (1 - p)})`;
+    ctx.lineWidth = 2 + r.strength * 1.5;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, r.radius, r.radius * 0.35, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const c of fx.cracks) {
+    const alpha = crackAlpha(c);
+    if (alpha <= 0) continue;
+    const grow = Math.min(1, c.age / 0.12);
+    const ex = c.x + Math.cos(c.angle) * c.length * grow;
+    const ey = c.y + Math.sin(c.angle) * c.length * grow;
+    const bend = (c.length * 0.25) * grow;
+    const mx = (c.x + ex) / 2 + Math.cos(c.angle + Math.PI / 2) * bend;
+    const my = (c.y + ey) / 2 + Math.sin(c.angle + Math.PI / 2) * bend;
+    ctx.strokeStyle = `rgba(255,120,120,${alpha * 0.9})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(ex, ey);
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + Math.cos(c.angle + 0.9) * c.length * 0.4 * grow, my + Math.sin(c.angle + 0.9) * c.length * 0.4 * grow);
+    ctx.stroke();
+  }
+  for (const b of fx.bubbles) {
+    const a = bubbleAlpha(b);
+    if (a <= 0) continue;
+    ctx.strokeStyle = `rgba(210,240,255,${a * 0.85})`;
+    ctx.fillStyle = `rgba(127,215,245,${a * 0.25})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (b.r > 3.5) {
+      ctx.fillStyle = `rgba(255,255,255,${a * 0.7})`;
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 export default function Game() {
@@ -165,7 +229,10 @@ export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const raf = useRef<number | null>(null);
   const [holding, setHolding] = useState(false);
-  useCanvas(canvasRef, [game]);
+  const effects = useGameStore((s) => s.effects);
+  const soundOn = useGameStore((s) => s.soundOn);
+  const toggleSound = useGameStore((s) => s.toggleSound);
+  useCanvas(canvasRef, [game, effects]);
   const last = useRef<number>(0);
 
   useEffect(() => {
@@ -289,6 +356,19 @@ export default function Game() {
             {game.slabs.length}/{CONFIG.slabsToWin}
           </strong>
         </div>
+        <button
+          type="button"
+          className="sound-toggle"
+          data-testid="sound-toggle"
+          aria-label={soundOn ? 'Выключить звук' : 'Включить звук'}
+          aria-pressed={soundOn}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleSound();
+          }}
+        >
+          {soundOn ? 'Звук: вкл' : 'Звук: выкл'}
+        </button>
       </header>
 
       <main
