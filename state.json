@@ -20,8 +20,8 @@
     "date": "2026-12-29",
     "count": 1
   },
-  "reportSent": false,
-  "pendingReport": "День 6: визуальные эффекты (пузыри, волны, трещины) и звуки WebAudio без файлов",
+  "reportSent": true,
+  "pendingReport": "",
   "history": [
     {
       "date": "2026-12-24",
@@ -58,6 +58,12 @@
       "cycleDay": 6,
       "status": "ok",
       "commits": 3
+    },
+    {
+      "date": "2026-12-29",
+      "cycleDay": 6,
+      "status": "ok",
+      "commits": 5
     }
   ]
 }
