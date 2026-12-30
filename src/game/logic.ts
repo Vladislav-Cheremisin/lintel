@@ -8,6 +8,7 @@ export type Side = 'left' | 'right';
 export interface Slab {
   side: Side;
   y: number;
+  grey?: boolean;
 }
 
 export interface GameConfig {
@@ -67,6 +68,9 @@ export interface GameState {
   collapse: number;
   sway: number;
   cargo: Cargo | null;
+  storm: boolean;
+  wind: number;
+  onGrey: boolean;
 }
 export interface Cargo {
   side: Side;
@@ -101,6 +105,9 @@ export function createState(config: GameConfig, phase: Phase): GameState {
     collapse: 0,
     sway: 0,
     cargo: null,
+    storm: false,
+    wind: 0,
+    onGrey: false,
   };
   state.goal = goalFor(config, 0);
   state.waveY = waveLevel(0, config.wavePeriod);
@@ -109,6 +116,10 @@ export function createState(config: GameConfig, phase: Phase): GameState {
 
 export function createGame(config: GameConfig): GameState {
   return createState(config, 'playing');
+}
+
+export function createStormGame(config: GameConfig): GameState {
+  return { ...generateStormLevel(config, createState(config, 'playing'), 1), storm: true };
 }
 
 export function countSlabs(state: GameState, side: Side): number {
@@ -154,20 +165,22 @@ export function startHold(config: GameConfig, state: GameState): GameState {
   if (state.phase !== 'playing' || state.activeSide !== null) return state;
   const left = countSlabs(state, 'left');
   const right = countSlabs(state, 'right');
-  const side: Side = left <= right ? 'left' : 'right';
+  const side: Side = pickSide(state);
   return {
     ...state,
     activeSide: side,
     activeY: config.minY,
+    onGrey: isGreyTurn(state),
     goal: goalFor(config, Math.max(left, right)),
   };
 }
 
 export function releaseHold(config: GameConfig, state: GameState): GameState {
   if (state.phase !== 'playing' || state.activeSide === null) return state;
-  const slab: Slab = { side: state.activeSide, y: state.activeY };
+  const grey = isGreyTurn(state);
+  const slab: Slab = { side: state.activeSide, y: state.activeY, ...(grey ? { grey: true } : {}) };
   const slabs = [...state.slabs, slab];
-  const next: GameState = { ...state, slabs, activeSide: null };
+  const next: GameState = { ...state, slabs, activeSide: null, onGrey: false };
   const slope = maxSlope(config, next);
   if (slope > config.maxSlope) {
     next.phase = 'lost';
@@ -178,18 +191,58 @@ export function releaseHold(config: GameConfig, state: GameState): GameState {
   return next;
 }
 
+export function stormWind(time: number): number {
+  return Math.sin(time * 0.9) * 70 + Math.sin(time * 2.3) * 25;
+}
+
 export function tick(config: GameConfig, state: GameState, dt: number): GameState {
   if (state.phase !== 'playing') return state;
   const time = state.time + dt;
   const waveY = waveLevel(time, config.wavePeriod);
-  const y = state.activeSide === null ? state.activeY : Math.min(config.maxY, state.activeY + config.dropSpeed * dt);
-  return { ...state, time, waveY, activeY: y };
+  const wind = state.storm ? stormWind(time) : 0;
+  let y = state.activeSide === null ? state.activeY : Math.min(config.maxY, state.activeY + config.dropSpeed * dt);
+  if (state.storm && state.activeSide !== null) {
+    y = clamp(y + wind * 0.22 * dt, config.minY, config.maxY);
+  }
+  return { ...state, time, waveY, activeY: y, wind };
+}
+
+export function pickSide(state: GameState): Side {
+  const left = countSlabs(state, 'left');
+  const right = countSlabs(state, 'right');
+  if (state.storm && (left + right) % 3 === 2) {
+    return left === right ? 'left' : left > right ? 'left' : 'right';
+  }
+  return left <= right ? 'left' : 'right';
+}
+
+export function isGreyTurn(state: GameState): boolean {
+  return state.storm && (state.slabs.length + 1) % 3 === 0 && (state.slabs.length + 1) % 2 === 0;
+}
+
+export function generateStormLevel(config: GameConfig, state: GameState, seed = 1): GameState {
+  const lvl = generateLevel(config, 1, seed);
+  return {
+    ...state,
+    level: 1,
+    slabs: [],
+    cargo: lvl.cargo,
+    span: lvl.span,
+    goal: goalFor(config, 0),
+    storm: true,
+    wind: 0,
+    onGrey: false,
+  };
 }
 
 export function computeScore(state: GameState, config: GameConfig = CONFIG): number {
   const slabs = state.slabs.length;
   const winBonus = state.phase === 'won' ? config.slabsToWin * 5 : 0;
   const levelBonus = state.phase === 'won' ? Math.max(0, state.level - 1) * 20 : 0;
+  if (state.storm) {
+    const greyBonus = state.slabs.filter((s) => s.grey).length * 15;
+    return slabs * 10 + winBonus + levelBonus + greyBonus;
+  }
   return slabs * 10 + winBonus + levelBonus;
 }
 
