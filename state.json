@@ -1,7 +1,7 @@
 {
-  "cycleDay": 6,
+  "cycleDay": 7,
   "cycleDaysTotal": 7,
-  "cycleComplete": false,
+  "cycleComplete": true,
   "repo": "lintel",
   "title": "Перемычка",
   "genre": "физическая головоломка",
@@ -15,7 +15,7 @@
     "День 7: бонусный режим «шторм» с ветром и серыми плитами, финальная полировка адаптива."
   ],
   "createdAt": "2026-12-24",
-  "lastRunDate": "2026-12-29",
+  "lastRunDate": "2026-12-30",
   "attempts": {
     "date": "2026-12-30",
     "count": 1
@@ -62,6 +62,12 @@
     {
       "date": "2026-12-29",
       "cycleDay": 6,
+      "status": "ok",
+      "commits": 5
+    },
+    {
+      "date": "2026-12-30",
+      "cycleDay": 7,
       "status": "ok",
       "commits": 5
     }
