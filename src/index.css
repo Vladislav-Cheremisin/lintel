@@ -89,6 +89,22 @@ body {
   touch-action: none;
 }
 
+.stage.storm {
+  background: #0a1422;
+}
+
+.stage.storm .board {
+  filter: saturate(0.85) brightness(0.96);
+}
+
+.stage.storm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgba(160, 200, 255, 0.08) 0%, transparent 35%, rgba(160, 200, 255, 0.05) 60%, transparent 100%);
+}
+
 .stage.phase-playing.holding .board {
   transform: scale(0.995);
   transform-origin: 50% 70%;
@@ -284,5 +300,57 @@ body {
   }
   .primary {
     padding: 10px 18px;
+  }
+}
+
+@media (max-height: 700px) {
+  .game-shell {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .hud {
+    padding: 4px 8px;
+  }
+  .hud div {
+    font-size: 0.85rem;
+  }
+  .overlay {
+    gap: 8px;
+    padding: 14px;
+  }
+  .overlay h1,
+  .overlay h2 {
+    font-size: 1.45rem;
+  }
+  .primary {
+    padding: 12px 20px;
+  }
+  .hint {
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .hud {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .hud .label {
+    font-size: 0.62rem;
+  }
+  .sound-toggle {
+    padding: 5px 7px;
+    font-size: 0.65rem;
+  }
+  .overlay .rules {
+    font-size: 0.76rem;
+  }
+}
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  .game-shell {
+    padding-left: calc(12px + env(safe-area-inset-left));
+    padding-right: calc(12px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 }

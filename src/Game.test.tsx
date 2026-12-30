@@ -127,6 +127,17 @@ describe('App', () => {
     expect(screen.getByText(/Рекорд: 25/)).toBeTruthy();
   });
 
+  it('starts storm mode from menu and shows storm hud', () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId('storm-start'));
+    const state = useGameStore.getState();
+    expect(state.game.storm).toBe(true);
+    expect(state.game.phase).toBe('playing');
+    expect(state.stormMode).toBe(true);
+    expect(screen.getByTestId('stage').className).toContain('storm');
+    expect(screen.getByText('Шторм')).toBeTruthy();
+  });
+
   it('toggles sound from hud and spawns effects on release', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Играть/ }));
