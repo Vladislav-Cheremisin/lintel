@@ -10,6 +10,7 @@ import {
   computeScore,
   stepSway,
   generateRunLevel,
+  generateStormLevel,
   maxSlope,
 } from './logic';
 import {
@@ -51,7 +52,9 @@ export interface GameStore {
   newRecord: boolean;
   effects: Effects;
   soundOn: boolean;
+  stormMode: boolean;
   toggleSound: () => void;
+  startStorm: () => void;
   startLevel: (level?: number) => void;
   nextLevel: () => void;
   swayVelocity: number;
@@ -76,6 +79,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   newRecord: false,
   effects: createEffects(),
   soundOn: isSoundEnabled(),
+  stormMode: false,
   swayVelocity: 0,
   toggleSound: () => {
     const next = !get().soundOn;
@@ -83,10 +87,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ soundOn: next });
   },
   start: () => {
-    const { level } = get();
-    const game = fresh('playing', level);
+    const { level, stormMode } = get();
+    const base = createState(CONFIG, 'playing');
+    const game = stormMode ? generateStormLevel(CONFIG, base, level) : fresh('playing', level);
     unlockAudio();
     set({ game, swayVelocity: 0, score: 0, newRecord: false, effects: createEffects() });
+  },
+  startStorm: () => {
+    const base = createState(CONFIG, 'playing');
+    const game = generateStormLevel(CONFIG, base, 1);
+    unlockAudio();
+    set({
+      game,
+      stormMode: true,
+      level: 1,
+      swayVelocity: 0,
+      score: 0,
+      newRecord: false,
+      effects: createEffects(),
+    });
   },
   startLevel: (level = 1) => {
     const game = fresh('playing', level);
@@ -101,9 +120,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
   nextLevel: () => {
-    const { level } = get();
+    const { level, stormMode } = get();
     const nextLevel = level + 1;
-    const game = fresh('playing', nextLevel);
+    const base = createState(CONFIG, 'playing');
+    const game = stormMode ? generateStormLevel(CONFIG, base, nextLevel) : fresh('playing', nextLevel);
     set({
       game,
       level: nextLevel,
@@ -116,6 +136,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   reset: () =>
     set({
       game: fresh('menu'),
+      stormMode: false,
       level: 1,
       swayVelocity: 0,
       score: 0,
@@ -170,7 +191,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (game.phase !== 'playing') return;
     const { swayVelocity } = get();
     const moved = tick(CONFIG, game, dt);
-    const sway = stepSway(moved, swayVelocity, dt, 0);
+    const sway = stepSway(moved, swayVelocity, dt, moved.wind);
     let fx = stepEffects(effects, dt);
     const crossedWave = game.waveY > 0.85 && moved.waveY <= game.waveY;
     if (crossedWave) {

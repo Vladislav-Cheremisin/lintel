@@ -104,11 +104,12 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState, fx: Effects) 
     ctx.stroke();
   }
 
-  const drawSlab = (x: number, y: number, active: boolean) => {
+  const drawSlab = (x: number, y: number, active: boolean, grey = false) => {
     const w = cfg.slabWidth;
     const h = cfg.slabThickness;
-    ctx.fillStyle = active ? '#ffe08a' : '#f2b34a';
-    ctx.strokeStyle = '#8a5a12';
+    const isGrey = grey || (active && game.onGrey);
+    ctx.fillStyle = isGrey ? (active ? '#e2e8f0' : '#9aa7b8') : active ? '#ffe08a' : '#f2b34a';
+    ctx.strokeStyle = isGrey ? '#4b5563' : '#8a5a12';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - h / 2, w, h, 4);
@@ -117,11 +118,11 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState, fx: Effects) 
   };
   left.forEach((slab, i) => {
     const p = tiltPoint({ x: slabX(cfg, 'left', i), y: slab.y });
-    drawSlab(p.x, p.y, false);
+    drawSlab(p.x, p.y, false, Boolean(slab.grey));
   });
   right.forEach((slab, i) => {
     const p = tiltPoint({ x: slabX(cfg, 'right', i), y: slab.y });
-    drawSlab(p.x, p.y, false);
+    drawSlab(p.x, p.y, false, Boolean(slab.grey));
   });
   if (game.activeSide) {
     const p = tiltPoint({ x: activeX, y: game.activeY });
@@ -157,8 +158,31 @@ function drawBoard(ctx: CanvasRenderingContext2D, game: GameState, fx: Effects) 
     ctx.stroke();
   }
 
+  if (game.storm) drawStorm(ctx, game);
+
   drawEffects(ctx, cfg, fx);
 
+  ctx.restore();
+}
+
+function drawStorm(ctx: CanvasRenderingContext2D, game: GameState) {
+  const wind = game.wind;
+  const dir = Math.sign(wind) || 1;
+  const strength = Math.min(1, Math.abs(wind) / 95);
+  ctx.save();
+  ctx.strokeStyle = `rgba(200,230,255,${0.2 + strength * 0.4})`;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 10; i += 1) {
+    const y = ((i * 67 + game.time * (90 + strength * 120) * dir) % 640 + 640) % 640;
+    const x = ((i * 131 + game.time * (260 + strength * 260) * dir) % 360 + 360) % 360;
+    const len = 16 + ((i * 13) % 20) + strength * 22;
+    ctx.globalAlpha = 0.25 + 0.45 * strength;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len * dir, y + 4 * dir);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -223,6 +247,7 @@ export default function Game() {
   const press = useGameStore((s) => s.press);
   const release = useGameStore((s) => s.release);
   const start = useGameStore((s) => s.start);
+  const startStorm = useGameStore((s) => s.startStorm);
   const nextLevel = useGameStore((s) => s.nextLevel);
   const step = useGameStore((s) => s.step);
   const stageRef = useRef<HTMLElement | null>(null);
@@ -329,7 +354,7 @@ export default function Game() {
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => e.preventDefault(),
   };
 
-  const score = game.slabs.length * 10;
+  const score = game.slabs.length * 10 + (game.storm ? game.slabs.filter((s) => s.grey).length * 15 : 0);
   const storedScore = useGameStore((s) => s.score);
   const result = storedScore > 0 ? storedScore : computeScore(game);
   const newRecord = useGameStore((s) => s.newRecord);
@@ -339,7 +364,7 @@ export default function Game() {
     <div className="game-shell">
       <header className="hud">
         <div>
-          <span className="label">Уровень</span>
+          <span className="label">{game.storm ? 'Шторм' : 'Уровень'}</span>
           <strong>{game.level}</strong>
         </div>
         <div>
@@ -373,7 +398,7 @@ export default function Game() {
 
       <main
         ref={stageRef}
-        className={`stage phase-${game.phase}${holding ? ' holding' : ''}`}
+        className={`stage phase-${game.phase}${holding ? ' holding' : ''}${game.storm ? ' storm' : ''}`}
         data-testid="stage"
         style={{ ['--wave' as string]: `${Math.round((game.waveY * 100)) / 100}` }}
         {...(game.phase === 'playing' ? holdProps : {})}
@@ -398,9 +423,13 @@ export default function Game() {
               <li>Зажатие — плита опускается.</li>
               <li>Отпускание — плита фиксируется.</li>
               <li>Собери {CONFIG.slabsToWin} плит без крутых изломов.</li>
+              <li>Режим «Шторм»: ветер качает арку, серые плиты дают бонус.</li>
             </ul>
             <button type="button" className="primary" onClick={start}>
               Играть
+            </button>
+            <button type="button" className="secondary" data-testid="storm-start" onClick={startStorm}>
+              Шторм
             </button>
           </div>
         )}
@@ -415,13 +444,20 @@ export default function Game() {
             <button type="button" className="primary" onClick={start}>
               Заново
             </button>
+            <button type="button" className="secondary" onClick={startStorm}>
+              Шторм
+            </button>
           </div>
         )}
 
         {game.phase === 'won' && (
           <div className="overlay won" data-testid="won">
-            <h2>Пролёт перекрыт!</h2>
-            <p>Арка выдержала волну. Следующий пролёт длиннее, а груз — тяжелее.</p>
+            <h2>{game.storm ? 'Шторм пройден!' : 'Пролёт перекрыт!'}</h2>
+            <p>
+              {game.storm
+                ? 'Арка выдержала ветер. Следующий шторм ещё злее.'
+                : 'Арка выдержала волну. Следующий пролёт длиннее, а груз — тяжелее.'}
+            </p>
             <p className="result">Очки: {result}</p>
             {newRecord && <p className="record">Новый рекорд!</p>}
             <p className="best">Рекорд: {best}</p>
